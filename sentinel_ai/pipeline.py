@@ -1,8 +1,6 @@
 """End-to-end SOC simulation orchestration."""
 from __future__ import annotations
 
-import pandas as pd
-
 from sentinel_ai.detection import score_events, train_detector
 from sentinel_ai.data import generate_flows
 from sentinel_ai.incidents import build_incidents
