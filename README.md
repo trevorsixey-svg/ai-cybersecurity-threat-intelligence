@@ -1,0 +1,120 @@
+# SENTINEL AI — Cybersecurity Threat Intelligence Platform
+
+An explainable, defensive security analytics workbench for synthetic network telemetry. SENTINEL AI combines supervised intrusion classification, unsupervised anomaly detection, transparent detection rules, synthetic indicator-of-compromise (IOC) correlation, MITRE ATT&CK mapping and an incident-investigation workflow.
+
+> **Research and portfolio demonstrator.** All telemetry and threat-intelligence indicators are synthetic. The application does not inspect live networks, perform active scanning, block traffic or provide operational incident-response instructions. Model scores are triage signals, not proof of compromise.
+
+## Capabilities
+
+- Synthetic network-flow generator with normal and attack-labelled scenarios.
+- Supervised Random Forest classification and unsupervised Isolation Forest anomaly scoring.
+- Transparent rule-based detections and a configurable composite risk score.
+- IOC correlation against a clearly labelled synthetic threat feed.
+- MITRE ATT&CK technique mapping for defensive investigation context.
+- SOC command centre, threat-hunting filters, incident queue and case-state workflow.
+- FastAPI endpoints for health checks, flow scoring, IOC lookup and ATT&CK mappings.
+- Downloadable CSV/JSON reports, reproducible seeds and automated tests.
+
+## Architecture
+
+```text
+Synthetic network-flow generator
+          |
+          v
+Feature validation and engineering
+          |
+          +--------------------+--------------------+
+          |                    |                    |
+   Random Forest         Isolation Forest      Detection rules
+   classification       anomaly scoring        transparent logic
+          |                    |                    |
+          +------------- Risk fusion ---------------+
+                               |
+                     Synthetic IOC correlation
+                               |
+                    MITRE ATT&CK enrichment
+                               |
+                     Incident prioritisation
+                               |
+              Streamlit SOC workbench / FastAPI
+```
+
+## Quick start
+
+Requires Python 3.11 or newer.
+
+### Windows PowerShell
+
+```powershell
+git clone https://github.com/trevorsixey-svg/ai-cybersecurity-threat-intelligence.git
+cd ai-cybersecurity-threat-intelligence
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
+streamlit run app.py
+```
+
+### macOS / Linux
+
+```bash
+git clone https://github.com/trevorsixey-svg/ai-cybersecurity-threat-intelligence.git
+cd ai-cybersecurity-threat-intelligence
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
+streamlit run app.py
+```
+
+Run the API separately:
+
+```bash
+uvicorn sentinel_ai.api:app --host 127.0.0.1 --port 8000
+```
+
+Interactive API documentation is available at `http://127.0.0.1:8000/docs`.
+
+## SOC workbench
+
+The dashboard provides:
+1. **Command centre** — event volume, alert severity, attack-family distribution and time trends.
+2. **Threat hunting** — filter network events by protocol, source, destination, score and detection family.
+3. **Incident queue** — inspect cases and update synthetic case status.
+4. **IOC intelligence** — review synthetic indicators and matched telemetry.
+5. **ATT&CK coverage** — inspect technique mappings and detection evidence.
+6. **Methodology & exports** — review model metrics, limitations and export reports.
+
+## Detection methodology
+
+The supervised model learns from a seeded synthetic labelled dataset. The anomaly detector is fitted only on generated benign training flows. Rule detections remain separately visible so investigators can distinguish model output from deterministic logic. A composite score combines calibrated-in-scope model probability, anomaly percentile and rule evidence; it is a demonstration prioritisation score and is not a calibrated production probability.
+
+All evaluation metrics are measured on a held-out synthetic test split. The data generator intentionally creates learnable patterns to exercise the pipeline. Results must not be interpreted as expected real-world detection performance.
+
+## API examples
+
+```bash
+curl http://127.0.0.1:8000/health
+```
+
+```bash
+curl -X POST http://127.0.0.1:8000/detect \
+  -H "Content-Type: application/json" \
+  -d '{"src_ip":"198.51.100.20","dst_ip":"203.0.113.10","src_port":51515,"dst_port":22,"protocol":"TCP","duration_ms":150,"bytes_out":1800,"bytes_in":120,"packets_out":18,"packets_in":2,"failed_logins":8,"dst_reputation":0.92,"periodicity_score":0.1,"is_tls":false}'
+```
+
+## Responsible-use boundaries
+
+- Synthetic records use documentation-only IP ranges (RFC 5737).
+- No live packet capture, active scanning, exploit execution or blocking actions are implemented.
+- The IOC feed is synthetic and is not connected to commercial or public threat feeds.
+- ATT&CK mappings provide investigative context and are not claims of confirmed adversary attribution.
+- Do not upload real network telemetry, personal information or confidential security logs to the public demo.
+
+## Project structure
+
+See [architecture](docs/architecture.md), [detection methodology](docs/methodology.md), [MITRE mapping notes](docs/mitre-mapping.md), [evaluation plan](docs/evaluation.md) and [deployment guide](docs/deployment.md).
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
