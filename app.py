@@ -1,0 +1,359 @@
+"""SENTINEL AI — premium defensive security operations workbench."""
+from __future__ import annotations
+
+import json
+
+import networkx as nx
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+import streamlit as st
+
+from sentinel_ai.graph import build_communication_graph
+from sentinel_ai.mitre import MITRE_MAP
+from sentinel_ai.pipeline import run_soc_simulation
+
+st.set_page_config(page_title="SENTINEL AI | Security Operations", page_icon="⬡", layout="wide", initial_sidebar_state="expanded")
+
+st.markdown("""
+<style>
+:root{--ink:#17243a;--muted:#66778d;--line:#dfe7ef;--navy:#0d1b2d;--navy2:#173b55;--teal:#0d9488;--cyan:#39b8c8;--amber:#d79a32;--red:#c84c55;--canvas:#f2f5f9}
+.stApp,[data-testid="stAppViewContainer"],[data-testid="stMain"]{background:var(--canvas)!important;color:var(--ink)!important}
+.block-container{max-width:1540px;padding:1.3rem 2rem 3rem}
+[data-testid="stSidebar"]{background:#fff;border-right:1px solid var(--line)}
+[data-testid="stMarkdownContainer"],[data-testid="stMarkdownContainer"] p,[data-testid="stMarkdownContainer"] h1,[data-testid="stMarkdownContainer"] h2,[data-testid="stMarkdownContainer"] h3,[data-testid="stWidgetLabel"],[data-testid="stMetricLabel"],[data-testid="stMetricValue"],label{color:var(--ink)!important}
+[data-testid="stCaptionContainer"],[data-testid="stCaptionContainer"] p{color:var(--muted)!important;opacity:1!important}
+.hero{padding:2.1rem 2.35rem;border-radius:23px;background:linear-gradient(118deg,#0d1b2d 0%,#173b55 57%,#087b78 100%);color:#fff;position:relative;overflow:hidden;margin-bottom:1.1rem;box-shadow:0 17px 42px rgba(13,34,54,.15)}
+.hero:after{content:"";position:absolute;width:310px;height:310px;right:-100px;top:-185px;border:1px solid rgba(255,255,255,.2);border-radius:50%;box-shadow:0 0 0 38px rgba(255,255,255,.045),0 0 0 82px rgba(255,255,255,.025)}
+.hero .eyebrow{font-size:.7rem;letter-spacing:.17em;text-transform:uppercase;font-weight:850;color:#b9e8e7}
+.hero h1{font-size:clamp(2.2rem,4.2vw,3.3rem);line-height:1.02;letter-spacing:-.05em;color:#fff!important;margin:.7rem 0}
+.hero p{color:#e0edf3!important;max-width:920px;line-height:1.65;margin:0}
+.hero .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:1.1rem}
+.hero .chips span{font-size:.72rem;color:#e8f7f6;border:1px solid rgba(255,255,255,.23);background:rgba(255,255,255,.08);border-radius:999px;padding:6px 10px}
+.section-kicker{font-size:.68rem;letter-spacing:.16em;text-transform:uppercase;color:var(--teal);font-weight:850;margin:.35rem 0 .25rem}
+.section-title{font-size:1.43rem;letter-spacing:-.03em;font-weight:780;color:var(--ink);margin:0}
+.section-copy{font-size:.9rem;color:var(--muted);margin:.2rem 0 1rem}
+[data-testid="stMetric"]{background:#fff!important;border:1px solid var(--line);border-radius:15px;padding:14px 16px;box-shadow:0 5px 16px rgba(24,48,74,.04);transition:box-shadow .16s ease,border-color .16s ease}
+[data-testid="stMetric"]:hover{box-shadow:0 10px 24px rgba(24,48,74,.09);border-color:#bdcedd}
+[data-testid="stMetricLabel"]{color:var(--muted)!important}[data-testid="stMetricValue"]{font-weight:780;color:var(--ink)!important}
+[data-testid="stPlotlyChart"],[data-testid="stDataFrame"]{background:#fff;border:1px solid var(--line);border-radius:14px;padding:7px}
+.stButton>button,.stDownloadButton>button{background:#edf4fb!important;color:#23466b!important;border:1px solid #c7d8e9!important;border-radius:10px!important;min-height:2.55rem;font-weight:700;transition:all .16s ease}
+.stButton>button:hover,.stDownloadButton>button:hover{background:#dcebf7!important;color:#173b61!important;border-color:#9fbad4!important;box-shadow:0 7px 18px rgba(49,91,145,.12);transform:translateY(-1px)}
+.stButton>button[kind="primary"],.stButton>button[data-testid="stBaseButton-primary"]{background:linear-gradient(110deg,#176b91,#0d9488)!important;color:#fff!important;border:0!important}
+.stButton>button[kind="primary"]:hover,.stButton>button[data-testid="stBaseButton-primary"]:hover{background:linear-gradient(110deg,#125777,#08766f)!important;color:#fff!important}
+.notice{border:1px solid #d7e6ed;background:#eaf3f7;border-radius:12px;padding:.85rem 1rem;color:#31516a;font-size:.85rem;line-height:1.55;margin:.65rem 0 1rem}
+.footer{border-top:1px solid var(--line);margin-top:2rem;padding-top:1rem;color:#75849a;font-size:.78rem}
+button:focus-visible,input:focus-visible{outline:3px solid rgba(13,148,136,.35)!important;outline-offset:2px}
+@media(max-width:900px){.block-container{padding:1rem}.hero{padding:1.55rem}}
+@media(max-width:600px){.block-container{padding:.75rem}.hero h1{font-size:1.95rem}.section-title{font-size:1.2rem}[data-testid="stMetric"]{padding:10px}}
+</style>
+""", unsafe_allow_html=True)
+
+
+def section(kicker: str, title: str, copy: str) -> None:
+    st.markdown(
+        f'<div class="section-kicker">{kicker}</div><div class="section-title">{title}</div><div class="section-copy">{copy}</div>',
+        unsafe_allow_html=True,
+    )
+
+
+def style_chart(fig: go.Figure, height: int = 350) -> go.Figure:
+    fig.update_layout(
+        template="plotly_white", height=height, margin=dict(l=12, r=12, t=54, b=12),
+        paper_bgcolor="rgba(255,255,255,0)", plot_bgcolor="rgba(255,255,255,0)",
+        font=dict(family="Arial, sans-serif", color="#53647a", size=12),
+        title=dict(font=dict(size=14, color="#1d2c43"), x=0.02, xanchor="left"),
+        legend_title_text="",
+    )
+    fig.update_xaxes(showgrid=False, linecolor="#e6ebf2")
+    fig.update_yaxes(gridcolor="#edf1f6", zeroline=False)
+    return fig
+
+
+@st.cache_data(show_spinner=False)
+def cached_simulation(n_events: int, seed: int, threshold: float) -> dict:
+    return run_soc_simulation(n_events=n_events, seed=seed, threshold=threshold)
+
+
+def network_figure(events: pd.DataFrame) -> go.Figure:
+    graph = build_communication_graph(events, max_edges=30)
+    figure = go.Figure()
+    if graph.number_of_edges() == 0:
+        return style_chart(figure, 360)
+    positions = nx.spring_layout(graph, seed=42, k=0.85)
+    edge_x, edge_y = [], []
+    for source, target in graph.edges():
+        x0, y0 = positions[source]
+        x1, y1 = positions[target]
+        edge_x.extend([x0, x1, None])
+        edge_y.extend([y0, y1, None])
+    figure.add_trace(go.Scatter(
+        x=edge_x, y=edge_y, mode="lines",
+        line=dict(width=1.1, color="#b8c8d6"), hoverinfo="skip", name="Observed flow",
+    ))
+    node_x, node_y, labels, colours, sizes = [], [], [], [], []
+    for node, attributes in graph.nodes(data=True):
+        x, y = positions[node]
+        node_x.append(x)
+        node_y.append(y)
+        labels.append(node)
+        colours.append("#0d9488" if attributes["role"] == "Source" else "#315f91")
+        sizes.append(15 if attributes["role"] == "Source" else 12)
+    figure.add_trace(go.Scatter(
+        x=node_x, y=node_y, mode="markers+text", text=labels, textposition="top center",
+        marker=dict(size=sizes, color=colours, line=dict(width=1, color="#fff")),
+        hovertemplate="%{text}<extra>Simulated network node</extra>", name="Network nodes",
+    ))
+    figure.update_xaxes(visible=False)
+    figure.update_yaxes(visible=False)
+    return style_chart(figure, 390)
+
+
+def update_case(incident_id: str, status: str | None = None, owner: str | None = None) -> None:
+    cases = st.session_state["soc_incidents"]
+    selected = cases["incident_id"].eq(incident_id)
+    if status is not None:
+        cases.loc[selected, "status"] = status
+    if owner is not None:
+        cases.loc[selected, "owner"] = owner
+    st.session_state["soc_incidents"] = cases
+
+
+def refresh_scenario() -> None:
+    st.session_state["scenario_seed"] += 1
+    st.session_state["run_requested"] = True
+
+
+if "scenario_seed" not in st.session_state:
+    st.session_state["scenario_seed"] = 42
+
+with st.sidebar:
+    st.markdown("## ⬡ SENTINEL AI")
+    st.caption("Security operations & threat intelligence")
+    st.divider()
+    st.markdown("### SCENARIO CONTROLS")
+    n_events = st.slider("Network events", 1200, 8000, 4200, 400, key="n_events")
+    threshold = st.slider("Alert sensitivity", 0.30, 0.90, 0.58, 0.01, key="alert_threshold")
+    st.caption("Lower thresholds surface more events for analyst review.")
+    st.caption(f"Scenario seed · {st.session_state['scenario_seed']}")
+    run_clicked = st.button("Run detection pipeline", type="primary", use_container_width=True)
+    st.button("Generate new scenario", on_click=refresh_scenario, use_container_width=True)
+    st.divider()
+    st.markdown("### WORKSPACE NAVIGATION")
+    page = st.radio(
+        "Navigate",
+        ["Command centre", "Threat hunting", "Incident queue", "IOC intelligence",
+         "ATT&CK coverage", "Model evaluation", "Methodology & exports"],
+        label_visibility="collapsed",
+    )
+    st.divider()
+    st.caption("SIMULATION ENVIRONMENT")
+    st.markdown("**Synthetic network telemetry**")
+    st.caption("No live traffic · No paid cloud services")
+    st.markdown("[GitHub repository ↗](https://github.com/trevorsixey-svg/ai-cybersecurity-threat-intelligence)")
+
+configuration = (n_events, int(st.session_state["scenario_seed"]), threshold)
+should_run = run_clicked or bool(st.session_state.pop("run_requested", False)) or "soc_result" not in st.session_state
+if should_run:
+    with st.spinner("Generating telemetry, training detection models and correlating indicators..."):
+        result = cached_simulation(*configuration)
+        st.session_state["soc_result"] = result
+        st.session_state["soc_config"] = configuration
+        st.session_state["soc_incidents"] = result["incidents"].copy()
+elif st.session_state.get("soc_config") != configuration:
+    st.info("Scenario settings have changed. Select Run detection pipeline to apply them.")
+
+result = st.session_state["soc_result"]
+events = result["events"]
+ioc_feed = result["ioc_feed"]
+incidents = st.session_state["soc_incidents"]
+summary = result["summary"]
+alerts = events.loc[events["alert"]]
+
+st.markdown(
+    """<section class="hero"><div class="eyebrow">AI SECURITY ANALYTICS · THREAT INTELLIGENCE · DEFENSIVE OPERATIONS</div>
+    <h1>SENTINEL AI</h1><p>An explainable security operations workbench combining supervised intrusion classification, anomaly detection, transparent detection rules, synthetic IOC correlation and MITRE ATT&amp;CK context.</p>
+    <div class="chips"><span>AI threat detection</span><span>Network anomaly analytics</span><span>IOC correlation</span><span>Incident investigation</span></div></section>""",
+    unsafe_allow_html=True,
+)
+st.markdown(
+    '<div class="notice"><strong>Research demonstrator:</strong> all network records and threat indicators are synthetic and use documentation-only IP ranges. Risk scores are investigation-prioritisation signals, not proof of compromise. This application does not monitor or block live traffic.</div>',
+    unsafe_allow_html=True,
+)
+
+if page == "Command centre":
+    section("01 / SECURITY OVERVIEW", "Threat landscape at a glance", "A consolidated view of simulated network activity, alert severity and the current detection posture.")
+    metrics = st.columns(4)
+    metrics[0].metric("Network events", f"{summary['events']:,}")
+    metrics[1].metric("Alerts raised", f"{summary['alerts']:,}")
+    metrics[2].metric("Critical signals", f"{summary['critical_alerts']:,}")
+    metrics[3].metric("IOC correlations", f"{summary['ioc_matches']:,}")
+    left, right = st.columns([1.05, 0.95])
+    with left:
+        severity = alerts.groupby("severity").size().reindex(
+            ["Critical", "High", "Medium", "Low"], fill_value=0
+        ).rename_axis("severity").reset_index(name="alerts")
+        chart = px.bar(
+            severity, x="severity", y="alerts", color="severity", title="Alert severity distribution",
+            color_discrete_map={"Critical": "#b93843", "High": "#d97735", "Medium": "#d5a13a", "Low": "#16877f"},
+        )
+        st.plotly_chart(style_chart(chart), use_container_width=True)
+    with right:
+        families = alerts.groupby("predicted_family").size().sort_values(
+            ascending=False
+        ).rename_axis("family").reset_index(name="alerts")
+        chart = px.pie(
+            families, names="family", values="alerts", hole=0.62,
+            title="Detected activity by predicted family",
+            color_discrete_sequence=["#0d9488", "#315f91", "#d79a32", "#7b6ca8", "#c65b61", "#5b8eaa"],
+        )
+        st.plotly_chart(style_chart(chart), use_container_width=True)
+    section("NETWORK OBSERVABILITY", "Simulated communication graph", "The most frequent source-to-destination relationships in the current scenario.")
+    st.plotly_chart(network_figure(events), use_container_width=True)
+    hourly = events.set_index("timestamp").resample("6h").size().rename("flows").reset_index()
+    chart = px.area(hourly, x="timestamp", y="flows", title="Network activity over time", color_discrete_sequence=["#168b88"])
+    st.plotly_chart(style_chart(chart, 320), use_container_width=True)
+    st.caption(f"Model test ROC-AUC: {result['model_metrics']['roc_auc']:.3f} · Scenario seed: {summary['seed']} · Synthetic attack prevalence: {summary['attack_prevalence']:.1%}")
+
+elif page == "Threat hunting":
+    section("02 / THREAT HUNTING", "Network telemetry explorer", "Filter scored flow records to examine suspicious behaviour and the evidence behind each alert.")
+    c1, c2, c3 = st.columns(3)
+    protocols = c1.multiselect("Protocol", sorted(events["protocol"].unique()), default=sorted(events["protocol"].unique()))
+    severities = c2.multiselect("Severity", ["Critical", "High", "Medium", "Low"], default=["Critical", "High", "Medium"])
+    min_risk = c3.slider("Minimum risk score", 0.0, 1.0, 0.45, 0.05)
+    source_query = st.text_input("Source IP contains", placeholder="e.g. 198.51.100")
+    filtered = events[
+        events["protocol"].isin(protocols)
+        & events["severity"].isin(severities)
+        & events["risk_score"].ge(min_risk)
+    ]
+    if source_query.strip():
+        filtered = filtered[filtered["src_ip"].str.contains(source_query.strip(), regex=False)]
+    st.metric("Matching telemetry records", f"{len(filtered):,}")
+    columns = [
+        "event_id", "timestamp", "src_ip", "dst_ip", "protocol", "dst_port",
+        "predicted_family", "risk_score", "severity", "ioc_match", "rule_reasons",
+    ]
+    st.dataframe(filtered[columns].sort_values("risk_score", ascending=False).head(500), use_container_width=True, hide_index=True)
+    if not filtered.empty:
+        selected_event = st.selectbox(
+            "Inspect event", filtered.sort_values("risk_score", ascending=False)["event_id"].head(500).tolist()
+        )
+        row = filtered.loc[filtered["event_id"].eq(selected_event)].iloc[0]
+        left, right = st.columns(2)
+        with left:
+            st.markdown("#### Detection evidence")
+            st.json({
+                "risk_score": round(float(row["risk_score"]), 4),
+                "attack_probability": round(float(row["attack_probability"]), 4),
+                "anomaly_score": round(float(row["anomaly_score"]), 4),
+                "rule_reasons": row["rule_reasons"],
+                "IOC_match": bool(row["ioc_match"]),
+            })
+        with right:
+            st.markdown("#### ATT&CK context")
+            st.write(f"**Tactic:** {row['tactic']}")
+            st.write(f"**Technique:** {row['technique_id']} — {row['technique']}")
+            if str(row["technique_url"]).startswith("https://"):
+                st.markdown(f"[Open MITRE ATT&CK reference]({row['technique_url']})")
+    st.download_button("Download filtered telemetry", filtered[columns].to_csv(index=False), "sentinel_threat_hunt.csv", "text/csv")
+
+elif page == "Incident queue":
+    section("03 / INCIDENT RESPONSE WORKSPACE", "Investigation case queue", "Review grouped alerts and update the lifecycle of each synthetic case.")
+    if incidents.empty:
+        st.success("No incidents were generated at the current alert threshold. Try lowering alert sensitivity and rerunning the pipeline.")
+    else:
+        c1, c2 = st.columns(2)
+        status_filter = c1.multiselect("Case status", ["New", "Investigating", "Contained", "Resolved"], default=["New", "Investigating", "Contained"])
+        severity_filter = c2.multiselect("Severity", ["Critical", "High", "Medium", "Low"], default=["Critical", "High", "Medium"])
+        visible = incidents[incidents["status"].isin(status_filter) & incidents["severity"].isin(severity_filter)]
+        st.dataframe(visible, use_container_width=True, hide_index=True)
+        case_id = st.selectbox("Select case", incidents["incident_id"].tolist())
+        case = incidents.loc[incidents["incident_id"].eq(case_id)].iloc[0]
+        a, b, c = st.columns(3)
+        a.metric("Maximum risk", f"{case['max_risk']:.1%}")
+        b.metric("Related events", int(case["event_count"]))
+        c.metric("Severity", case["severity"])
+        owner = st.text_input("Analyst / case owner", value=str(case["owner"]), key=f"owner_{case_id}")
+        buttons = st.columns(3)
+        if buttons[0].button("Start investigation", use_container_width=True):
+            update_case(case_id, "Investigating", owner.strip() or "Unassigned")
+            st.rerun()
+        if buttons[1].button("Mark contained", use_container_width=True):
+            update_case(case_id, "Contained", owner.strip() or "Unassigned")
+            st.rerun()
+        if buttons[2].button("Resolve case", use_container_width=True):
+            update_case(case_id, "Resolved", owner.strip() or "Unassigned")
+            st.rerun()
+        st.download_button("Export incident register", incidents.to_csv(index=False), "sentinel_incident_register.csv", "text/csv")
+
+elif page == "IOC intelligence":
+    section("04 / THREAT INTELLIGENCE", "Indicator correlation workspace", "Correlate synthetic source addresses with a lab-generated indicator list.")
+    a, b = st.columns(2)
+    a.metric("Synthetic indicators", len(ioc_feed))
+    b.metric("Matched network events", int(events["ioc_match"].sum()))
+    st.dataframe(ioc_feed, use_container_width=True, hide_index=True)
+    matches = events.loc[events["ioc_match"]]
+    if not matches.empty:
+        chart = px.bar(
+            matches.groupby("src_ip").size().sort_values(ascending=False).head(12).rename_axis("indicator").reset_index(name="matched_events"),
+            x="indicator", y="matched_events", title="Observed matches by synthetic indicator",
+            color_discrete_sequence=["#0d9488"],
+        )
+        st.plotly_chart(style_chart(chart), use_container_width=True)
+        st.dataframe(
+            matches[["event_id", "timestamp", "src_ip", "dst_ip", "risk_score", "severity", "predicted_family"]].head(300),
+            use_container_width=True, hide_index=True,
+        )
+    st.warning("This is a synthetic IOC feed created for the demonstration. It is not connected to live threat intelligence providers.")
+
+elif page == "ATT&CK coverage":
+    section("05 / ATT&CK MAPPING", "Detection-to-technique context", "Explore the ATT&CK techniques associated with model-predicted activity. These mappings support investigation; they do not establish attribution.")
+    mapped = alerts.loc[alerts["technique_id"].ne("Unmapped / likely benign")]
+    if mapped.empty:
+        st.info("No mapped alert families in the current scenario.")
+    else:
+        coverage = mapped.groupby(
+            ["tactic", "technique_id", "technique", "technique_url"], as_index=False
+        ).agg(alerts=("event_id", "count"), maximum_risk=("risk_score", "max")).sort_values("alerts", ascending=False)
+        st.dataframe(coverage, use_container_width=True, hide_index=True)
+        chart = px.bar(
+            coverage, x="technique_id", y="alerts", color="tactic",
+            hover_data=["technique", "maximum_risk"], title="Alert volume by mapped ATT&CK technique",
+            color_discrete_sequence=["#0d9488", "#315f91", "#d79a32", "#7b6ca8", "#c65b61"],
+        )
+        st.plotly_chart(style_chart(chart), use_container_width=True)
+    st.markdown("#### Reference catalogue")
+    catalogue = pd.DataFrame([{"family": family, **mapping} for family, mapping in MITRE_MAP.items()])
+    st.dataframe(catalogue, use_container_width=True, hide_index=True)
+
+elif page == "Model evaluation":
+    section("06 / MODEL ASSURANCE", "Detection model performance", "Held-out evaluation on a separate synthetic training benchmark. These metrics are not real-world security performance claims.")
+    metrics = result["model_metrics"]
+    cards = st.columns(4)
+    cards[0].metric("ROC-AUC", f"{metrics['roc_auc']:.3f}")
+    cards[1].metric("Average precision", f"{metrics['average_precision']:.3f}")
+    cards[2].metric("Recall", f"{metrics['recall']:.3f}")
+    cards[3].metric("F1 score", f"{metrics['f1']:.3f}")
+    st.dataframe(pd.DataFrame([metrics]), use_container_width=True, hide_index=True)
+    importance = result["feature_importance"].head(14).sort_values("importance")
+    chart = px.bar(importance, x="importance", y="feature", orientation="h", title="Random Forest feature importance", color_discrete_sequence=["#16877f"])
+    st.plotly_chart(style_chart(chart, 440), use_container_width=True)
+    st.markdown("#### Detection architecture")
+    st.write("Random Forest multiclass classifier + Isolation Forest fitted on generated benign flows + transparent rule signals + synthetic IOC matching.")
+    st.info("The synthetic generator contains deliberately learnable patterns to exercise the detection pipeline. Do not compare these scores with operational IDS benchmarks.")
+
+else:
+    section("07 / RESEARCH & GOVERNANCE", "Methodology, reproducibility and exports", "Inspect the current scenario summary and download artefacts for independent review.")
+    with st.expander("Current scenario summary", expanded=True):
+        st.json(summary)
+    st.download_button("Download scored telemetry", events.to_csv(index=False), "sentinel_scored_telemetry.csv", "text/csv")
+    st.download_button("Download IOC feed", ioc_feed.to_csv(index=False), "sentinel_synthetic_ioc_feed.csv", "text/csv")
+    st.download_button("Download incident register", incidents.to_csv(index=False), "sentinel_incident_register.csv", "text/csv")
+    st.download_button("Download model metrics", json.dumps(result["model_metrics"], indent=2), "sentinel_model_metrics.json", "application/json")
+    st.markdown("[Architecture documentation](https://github.com/trevorsixey-svg/ai-cybersecurity-threat-intelligence/blob/main/docs/architecture.md) · [Detection methodology](https://github.com/trevorsixey-svg/ai-cybersecurity-threat-intelligence/blob/main/docs/methodology.md) · [API documentation](https://github.com/trevorsixey-svg/ai-cybersecurity-threat-intelligence/blob/main/docs/api.md)")
+
+st.markdown(
+    '<div class="footer"><strong>SENTINEL AI</strong> · Defensive cybersecurity analytics · v1.0.0<br>Synthetic telemetry · Local inference · Research demonstrator</div>',
+    unsafe_allow_html=True,
+)
