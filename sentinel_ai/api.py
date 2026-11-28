@@ -70,7 +70,7 @@ def detect_flow(request: FlowRequest) -> dict:
     record.update(
         {
             "event_id": "API-SIMULATED-REQUEST",
-            "timestamp": datetime.now(timezone.utc),
+            "timestamp": datetime.now(UTC),
             "label": 0,
             "attack_family": "unknown",
         }
