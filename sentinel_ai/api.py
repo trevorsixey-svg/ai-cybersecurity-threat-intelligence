@@ -1,7 +1,7 @@
 """FastAPI interface for defensive network-flow scoring."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from functools import lru_cache
 
 import pandas as pd
@@ -53,7 +53,7 @@ def health() -> dict:
         "status": "ok",
         "service": "SENTINEL AI",
         "version": "1.0.0",
-        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "timestamp_utc": datetime.now(UTC).isoformat(),
         "data_mode": "synthetic demonstration",
     }
 
