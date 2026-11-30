@@ -85,6 +85,33 @@ The dashboard provides:
 5. **ATT&CK coverage** — inspect technique mappings and detection evidence.
 6. **Methodology & exports** — review model metrics, limitations and export reports.
 
+
+## Premium SaaS frontend
+
+A dedicated Next.js application is available in **frontend/**. It provides a full SOC command centre while retaining the existing Python detection pipeline and FastAPI service as the analytical backend.
+
+### Local development
+
+Start the API from the repository root:
+
+    python -m pip install -r requirements-dev.txt
+    uvicorn sentinel_ai.api:app --reload --host 127.0.0.1 --port 8000
+
+In a second terminal:
+
+    cd frontend
+    npm install
+    cp .env.example .env.local
+    npm run dev
+
+Open http://localhost:3000. Set SENTINEL_API_URL in frontend/.env.local to the FastAPI base URL. The Next.js server proxies requests.
+
+### Production deployment
+
+Deploy frontend/ as a separate Next.js application. Use frontend as the deployment root directory and configure SENTINEL_API_URL to the HTTPS FastAPI service URL. See frontend/README.md.
+
+The Streamlit SOC workbench remains available as the original analytical reference interface.
+
 ## Detection methodology
 
 The supervised model learns from a seeded synthetic labelled dataset. The anomaly detector is fitted only on generated benign training flows. Rule detections remain separately visible so investigators can distinguish model output from deterministic logic. A composite score combines calibrated-in-scope model probability, anomaly percentile and rule evidence; it is a demonstration prioritisation score and is not a calibrated production probability.
