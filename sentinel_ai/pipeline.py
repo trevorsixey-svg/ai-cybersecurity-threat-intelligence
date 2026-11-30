@@ -12,6 +12,8 @@ def run_soc_simulation(
     n_events: int = 4200,
     seed: int = 42,
     threshold: float = 0.58,
+    custom_rules: list[dict] | None = None,
+    extra_iocs: set[str] | None = None,
 ) -> dict:
     """Generate, score and enrich a complete synthetic security telemetry scenario."""
     flows = generate_flows(n_events, seed)
@@ -21,7 +23,8 @@ def run_soc_simulation(
         flows,
         detector,
         threshold,
-        set(ioc_feed["indicator"].astype(str)),
+        set(ioc_feed["indicator"].astype(str)) | (extra_iocs or set()),
+        custom_rules=custom_rules,
     )
     enriched = enrich_mitre(scored)
     incidents = build_incidents(enriched)

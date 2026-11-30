@@ -141,3 +141,142 @@ def test_api_dashboard_endpoints_return_synthetic_soc_data():
     iocs_response = client.get("/iocs")
     assert iocs_response.status_code == 200
     assert iocs_response.json()["total"] > 0
+
+
+
+def test_custom_detection_rules_are_safe_and_explainable():
+    flows = generate_flows(350, 32)
+    rule = {
+        "name": "Analyst failed-login threshold",
+        "feature": "failed_logins",
+        "operator": "gte",
+        "value": 0,
+        "enabled": True,
+    }
+    scored = score_events(flows, train_detector(32), custom_rules=[rule])
+    assert scored["rule_reasons"].str.contains("Custom: Analyst failed-login threshold").all()
+    assert scored["rule_count"].ge(1).all()
+
+
+def test_mutating_soc_endpoints_are_disabled_by_default(monkeypatch):
+    monkeypatch.delenv("SENTINEL_ALLOW_MUTATIONS", raising=False)
+    assert client.post(
+        "/rules",
+        json={
+            "name": "Block test",
+            "feature": "failed_logins",
+            "operator": "gte",
+            "value": 5,
+        },
+    ).status_code == 403
+    assert client.post("/telemetry/ingest", json={"events": [{}]}).status_code == 403
+
+
+def test_case_lifecycle_notes_rules_settings_iocs_and_topology(tmp_path, monkeypatch):
+    from sentinel_ai.store import SentinelStore
+
+    monkeypatch.setenv("SENTINEL_ALLOW_MUTATIONS", "true")
+    monkeypatch.setattr("sentinel_ai.api.store", SentinelStore(tmp_path / "sentinel.sqlite"))
+
+    case = client.get("/incidents?limit=1").json()["items"][0]
+    incident_id = case["incident_id"]
+    updated = client.patch(
+        f"/incidents/{incident_id}",
+        json={"status": "Investigating", "owner": "analyst.one"},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["status"] == "Investigating"
+    assert updated.json()["owner"] == "analyst.one"
+
+    note = client.post(
+        f"/incidents/{incident_id}/notes",
+        json={"author": "analyst.one", "body": "Reviewed the synthetic alert evidence."},
+    )
+    assert note.status_code == 200
+    detail = client.get(f"/incidents/{incident_id}")
+    assert detail.status_code == 200
+    assert detail.json()["notes"][0]["body"] == "Reviewed the synthetic alert evidence."
+
+    settings = client.patch("/settings", json={"alert_threshold": 0.74})
+    assert settings.status_code == 200
+    assert settings.json()["alert_threshold"] == 0.74
+
+    rule = client.post(
+        "/rules",
+        json={
+            "name": "Repeated authentication failures",
+            "feature": "failed_logins",
+            "operator": "gte",
+            "value": "7",
+            "enabled": True,
+        },
+    )
+    assert rule.status_code == 200
+    rule_id = rule.json()["rule_id"]
+    detection = client.post(
+        "/detect",
+        json={
+            "src_ip": "198.51.100.250",
+            "dst_ip": "203.0.113.10",
+            "failed_logins": 9,
+            "dst_reputation": 0.2,
+        },
+    )
+    assert detection.status_code == 200
+    assert "Custom: Repeated authentication failures" in detection.json()["rule_reasons"]
+
+    toggled = client.patch(f"/rules/{rule_id}", json={"enabled": False})
+    assert toggled.status_code == 200
+    assert client.delete(f"/rules/{rule_id}").status_code == 200
+
+    custom_ioc = client.post(
+        "/iocs",
+        json={"indicator": "198.51.100.250", "category": "Analyst test", "confidence": 0.9},
+    )
+    assert custom_ioc.status_code == 200
+    assert any(
+        item["indicator"] == "198.51.100.250"
+        for item in client.get("/iocs").json()["items"]
+    )
+    ioc_detection = client.post(
+        "/detect",
+        json={"src_ip": "198.51.100.250", "dst_ip": "203.0.113.10"},
+    )
+    assert ioc_detection.status_code == 200
+    assert ioc_detection.json()["ioc_match"] is True
+    assert client.delete(f"/iocs/{custom_ioc.json()['ioc_id']}").status_code == 200
+
+    topology = client.get("/topology?limit=40")
+    assert topology.status_code == 200
+    assert topology.json()["nodes"]
+    assert topology.json()["edges"]
+    coverage = client.get("/mitre/coverage")
+    assert coverage.status_code == 200
+    assert coverage.json()["techniques"]
+
+
+def test_authorised_telemetry_ingest_is_guarded_and_persisted(tmp_path, monkeypatch):
+    from sentinel_ai.store import SentinelStore
+
+    monkeypatch.setenv("SENTINEL_ALLOW_MUTATIONS", "true")
+    monkeypatch.setattr("sentinel_ai.api.store", SentinelStore(tmp_path / "ingest.sqlite"))
+    payload = {
+        "events": [
+            {
+                "src_ip": "198.51.100.250",
+                "dst_ip": "203.0.113.10",
+                "src_port": 51515,
+                "dst_port": 22,
+                "protocol": "TCP",
+                "service": "SSH",
+                "failed_logins": 8,
+                "dst_reputation": 0.8,
+            }
+        ]
+    }
+    response = client.post("/telemetry/ingest", json=payload)
+    assert response.status_code == 200
+    assert response.json()["ingested"] == 1
+    ingested_id = response.json()["events"][0]["event_id"]
+    events = client.get("/events?limit=1000").json()["items"]
+    assert any(item["event_id"] == ingested_id for item in events)

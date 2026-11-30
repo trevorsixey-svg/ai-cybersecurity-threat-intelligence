@@ -11,8 +11,14 @@ import {
   Tooltip,XAxis,YAxis
 } from "recharts";
 import { apiRequest } from "@/lib/api";
+import IncidentManager from "@/components/IncidentManager";
+import RuleStudio from "@/components/RuleStudio";
+import NetworkTopology from "@/components/NetworkTopology";
+import IOCManager from "@/components/IOCManager";
+import MitreCoverage from "@/components/MitreCoverage";
+import TelemetryIntake from "@/components/TelemetryIntake";
 
-type Page="Command Centre"|"Threat Hunting"|"Incident Queue"|"IOC Intelligence"|"ATT&CK Matrix"|"Detection Lab";
+type Page="Command Centre"|"Threat Hunting"|"Incident Queue"|"IOC Intelligence"|"ATT&CK Matrix"|"Detection Lab"|"Network Map"|"Rule Studio"|"Telemetry Intake";
 type Data=Record<string,any>;
 type Mode="checking"|"connected"|"demo";
 const nav=[
@@ -21,6 +27,9 @@ const nav=[
  {label:"Incident Queue" as Page,icon:ClipboardList,group:"INVESTIGATION"},
  {label:"IOC Intelligence" as Page,icon:Globe,group:"INTELLIGENCE"},
  {label:"ATT&CK Matrix" as Page,icon:Target,group:"INTELLIGENCE"},
+ {label:"Network Map" as Page,icon:Network,group:"NETWORK"},
+ {label:"Rule Studio" as Page,icon:ShieldCheck,group:"ENGINEERING"},
+ {label:"Telemetry Intake" as Page,icon:Database,group:"ENGINEERING"},
  {label:"Detection Lab" as Page,icon:Terminal,group:"ENGINEERING"}
 ];
 const colors=["#49d7e8","#3bd6bd","#f3b45d","#ff7782","#8b9df5","#b2d4e4"];
@@ -49,6 +58,9 @@ export default function SentinelWorkspace(){
  const [mitre,setMitre]=useState<Data|null>(null);
  const [severity,setSeverity]=useState("All");
  const [family,setFamily]=useState("All");
+ const [protocol,setProtocol]=useState("All");
+ const [minRisk,setMinRisk]=useState(0);
+ const [iocOnly,setIocOnly]=useState(false);
  const [detection,setDetection]=useState<Data|null>(null);
  const [flow,setFlow]=useState({src_ip:"198.51.100.20",dst_ip:"203.0.113.10",src_port:51515,dst_port:22,protocol:"TCP",service:"SSH",duration_ms:150,bytes_out:1800,bytes_in:120,packets_out:18,packets_in:2,failed_logins:8,unique_dst_ports_5m:1,dst_reputation:.92,periodicity_score:.1,is_tls:0});
  const [busy,setBusy]=useState(false);
@@ -76,9 +88,12 @@ export default function SentinelWorkspace(){
   const query=new URLSearchParams({limit:"150"});
   if(severity!=="All")query.set("severity",severity);
   if(family!=="All")query.set("family",family);
+  if(protocol!=="All")query.set("protocol",protocol);
+  query.set("min_risk",String(minRisk));
+  if(iocOnly)query.set("ioc_only","true");
   try{setEvents(await apiRequest<Data>("events?"+query.toString()));}
   catch(e){setError(e instanceof Error?e.message:"Unable to load events.");}
- },[severity,family]);
+ },[severity,family,protocol,minRisk,iocOnly]);
  useEffect(()=>{void loadOverview();},[loadOverview]);
  useEffect(()=>{if(mode==="connected"&&page==="Threat Hunting")void loadEvents();},[mode,page,loadEvents]);
 
@@ -97,11 +112,20 @@ export default function SentinelWorkspace(){
  const summary=overview?.summary;
  const apiLabel=mode==="connected"?"API CONNECTED":mode==="checking"?"CHECKING SERVICE":"DEMO PREVIEW";
  const families=useMemo(()=>Object.keys(mitre?.mappings||{}),[mitre]);
+ function exportEvents(){
+  const rows=events.items||[];
+  if(!rows.length)return;
+  const columns=["timestamp","event_id","src_ip","dst_ip","protocol","predicted_family","risk_score","severity","ioc_match","rule_reasons"];
+  const quote=(value:unknown)=>'"'+String(value??"").replace(/"/g,'""')+'"';
+  const csv=[columns.map(quote).join(","),...rows.map((row:Data)=>columns.map(key=>quote(row[key])).join(","))].join("\\n");
+  const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+  const anchor=document.createElement("a");anchor.href=url;anchor.download="sentinel_threat_hunt_events.csv";anchor.click();URL.revokeObjectURL(url);
+ }
 
  return <div className="shell">
   <aside className={"sidebar "+(mobile?"open":"")}>
    <div className="brand"><div className="brand-mark">⬡</div><div><div className="brand-name">SENTINEL AI</div><div className="brand-sub">THREAT INTELLIGENCE</div></div></div>
-   {["OPERATIONS","INVESTIGATION","INTELLIGENCE","ENGINEERING"].map(group=><div key={group}><div className="nav-label">{group}</div><div className="nav-list">{nav.filter(item=>item.group===group).map(item=>{const Icon=item.icon;return <button key={item.label} className={"nav-item "+(page===item.label?"active":"")} onClick={()=>{setPage(item.label);setMobile(false);setError("");setNotice("");}}><Icon size={15}/>{item.label}</button>;})}</div></div>)}
+   {["OPERATIONS","INVESTIGATION","INTELLIGENCE","NETWORK","ENGINEERING"].map(group=><div key={group}><div className="nav-label">{group}</div><div className="nav-list">{nav.filter(item=>item.group===group).map(item=>{const Icon=item.icon;return <button key={item.label} className={"nav-item "+(page===item.label?"active":"")} onClick={()=>{setPage(item.label);setMobile(false);setError("");setNotice("");}}><Icon size={15}/>{item.label}</button>;})}</div></div>)}
    <div className="sidebar-bottom"><div className="status-card"><div className="status-title">TELEMETRY MODE</div><div className="status-value"><span className="dot" style={{background:mode==="connected"?"#3bd6bd":"#f3b45d"}}/>{mode==="connected"?"Synthetic SOC API":"Preview · not live traffic"}</div></div><div className="sidebar-foot">SENTINEL AI · v1.0<br/>Defensive analytics only<br/>Synthetic network telemetry</div></div>
   </aside>
   <main className="main">
@@ -144,29 +168,20 @@ export default function SentinelWorkspace(){
     </>}
 
     {page==="Threat Hunting"&&<>
-     <Heading kicker="02 / HUNT & TRIAGE" title="Threat hunting workspace" copy="Filter scored network-flow events by severity and predicted attack family." action={<button className="ghost" onClick={loadEvents}><RefreshCw size={12}/>Refresh events</button>}/>
-     <div className="panel" style={{marginBottom:12}}><div className="formgrid"><div><label className="label">SEVERITY</label><select className="field" value={severity} onChange={e=>setSeverity(e.target.value)}><option>All</option><option>Critical</option><option>High</option><option>Medium</option><option>Low</option></select></div><div><label className="label">ATTACK FAMILY</label><select className="field" value={family} onChange={e=>setFamily(e.target.value)}><option>All</option>{families.map(name=><option key={name}>{name}</option>)}</select></div></div></div>
+     <Heading kicker="02 / HUNT & TRIAGE" title="Threat hunting workspace" copy="Filter scored network-flow events by severity, protocol, risk, IOC match and predicted attack family." action={<div style={{display:"flex",gap:7}}><button className="ghost" onClick={exportEvents}>Export CSV</button><button className="ghost" onClick={loadEvents}><RefreshCw size={12}/>Refresh</button></div>}/>
+     <div className="panel" style={{marginBottom:12}}><div className="formgrid"><div><label className="label">SEVERITY</label><select className="field" value={severity} onChange={e=>setSeverity(e.target.value)}><option>All</option><option>Critical</option><option>High</option><option>Medium</option><option>Low</option></select></div><div><label className="label">ATTACK FAMILY</label><select className="field" value={family} onChange={e=>setFamily(e.target.value)}><option>All</option>{families.map(name=><option key={name}>{name}</option>)}</select></div><div><label className="label">PROTOCOL</label><select className="field" value={protocol} onChange={e=>setProtocol(e.target.value)}><option>All</option><option>TCP</option><option>UDP</option><option>ICMP</option></select></div><div><label className="label">MINIMUM RISK · {(minRisk*100).toFixed(0)}%</label><input className="field" type="range" min="0" max="1" step=".05" value={minRisk} onChange={e=>setMinRisk(Number(e.target.value))}/></div></div><label style={{display:"flex",alignItems:"center",gap:8,marginTop:10,color:"#8da5b7",fontSize:9}}><input type="checkbox" checked={iocOnly} onChange={e=>setIocOnly(e.target.checked)}/> IOC matches only</label></div>
      <div className="panel"><div className="panel-head"><div><div className="panel-title">Scored network events</div><div className="panel-sub">Showing {events.items?.length||0} of {events.total||0} matching events</div></div><span className="panel-tag">FILTERED TELEMETRY</span></div><div className="table-wrap"><table className="table"><thead><tr><th>TIMESTAMP</th><th>EVENT ID</th><th>SOURCE</th><th>DESTINATION</th><th>PROTOCOL</th><th>FAMILY</th><th>RISK</th><th>SEVERITY</th><th>IOC</th></tr></thead><tbody>{(events.items||[]).map((row:Data)=><tr key={row.event_id}><td>{row.timestamp?new Date(row.timestamp).toLocaleString():"—"}</td><td>{row.event_id}</td><td>{row.src_ip}</td><td>{row.dst_ip}</td><td>{row.protocol}</td><td>{row.predicted_family}</td><td>{pct(row.risk_score)}</td><td><Severity value={row.severity}/></td><td>{row.ioc_match?<span className="pill critical">MATCH</span>:"—"}</td></tr>)}</tbody></table></div>{!events.items?.length&&<div className="empty">No events match the selected filters, or the API is not connected.</div>}</div>
     </>}
 
-    {page==="Incident Queue"&&<>
-     <Heading kicker="03 / INCIDENT INVESTIGATION" title="Incident queue" copy="Grouped alert cases with severity, event volume, ATT&CK context and first-seen metadata." action={<button className="ghost" onClick={refresh}><RefreshCw size={12}/>Refresh queue</button>}/>
-     <div className="metrics"><Metric label="Open synthetic cases" value={incidents.total?String(incidents.total):"—"} note="Grouped by source and family" icon={ClipboardList}/><Metric label="Critical cases" value={String((incidents.items||[]).filter((x:Data)=>x.severity==="Critical").length)} note="Highest risk in returned queue" icon={AlertOctagon} tone="#ff7782"/><Metric label="Assigned cases" value={String((incidents.items||[]).filter((x:Data)=>x.owner!=="Unassigned").length)} note="Owner metadata" icon={ShieldCheck}/><Metric label="New cases" value={String((incidents.items||[]).filter((x:Data)=>x.status==="New").length)} note="Awaiting investigation" icon={Bell} tone="#f3b45d"/></div>
-     <div className="panel" style={{marginTop:12}}><div className="panel-head"><div><div className="panel-title">Prioritised incident cases</div><div className="panel-sub">Grouped synthetic cases · sorted by maximum risk and event count</div></div><span className="panel-tag">CASE QUEUE</span></div><div className="table-wrap"><table className="table"><thead><tr><th>CASE</th><th>SEVERITY</th><th>ATTACK FAMILY</th><th>SOURCE</th><th>EVENTS</th><th>MAX RISK</th><th>TECHNIQUE</th><th>STATUS</th></tr></thead><tbody>{(incidents.items||[]).map((row:Data)=><tr key={row.incident_id}><td>{row.incident_id}</td><td><Severity value={row.severity}/></td><td>{row.predicted_family}</td><td>{row.source_ip}</td><td>{row.event_count}</td><td>{pct(row.max_risk)}</td><td>{row.technique_id} · {row.technique}</td><td><span className="pill medium">{row.status}</span></td></tr>)}</tbody></table></div>{!incidents.items?.length&&<div className="empty">No incident records are available. Connect the FastAPI service.</div>}</div>
-    </>}
+    {page==="Incident Queue"&&<IncidentManager/>}
 
-    {page==="IOC Intelligence"&&<>
-     <Heading kicker="04 / INDICATOR INTELLIGENCE" title="IOC intelligence feed" copy="Review the synthetic indicator set used to correlate suspicious source addresses with network telemetry."/>
-     <div className="notice" style={{marginBottom:12}}>All indicators are generated from synthetic attack scenarios. This is not an external commercial or public threat-intelligence feed.</div>
-     <div className="grid3">{(iocs.items||[]).map((item:Data)=><div className="panel" key={item.indicator_id}><div className="panel-head"><span className="panel-tag">{item.indicator_type}</span><span className="pill high">{pct(item.confidence)}</span></div><div style={{fontFamily:"monospace",fontSize:16,color:"#e7faff",fontWeight:800}}>{item.indicator}</div><div className="copy" style={{marginTop:8}}>{item.category}</div><div className="signal-row" style={{marginTop:8}}><div><div className="panel-sub">LAB OBSERVATIONS</div><div className="metric-value" style={{fontSize:21}}>{item.observations_in_lab}</div></div></div><div className="panel-sub">{item.feed_name}</div></div>)}</div>
-     {!iocs.items?.length&&<div className="empty">Connect the API to load the synthetic IOC feed.</div>}
-    </>}
+    {page==="IOC Intelligence"&&<IOCManager/>}
 
-    {page==="ATT&CK Matrix"&&<>
-     <Heading kicker="05 / INVESTIGATIVE CONTEXT" title="MITRE ATT&CK coverage" copy="Technique mappings for the simulated detection families. Mappings support investigation and do not establish attribution."/>
-     <div className="grid2">{Object.entries(mitre?.mappings||{}).map(([key,value]:[string,any])=><div className="panel" key={key}><div className="panel-head"><span className="panel-tag">{value.tactic}</span><span className="pill medium">{value.technique_id}</span></div><div className="panel-title" style={{fontSize:14}}>{value.technique}</div><div className="copy" style={{marginTop:7}}>Detection family: <strong style={{color:"#aee9ef"}}>{key}</strong></div><a href={value.url} target="_blank" rel="noreferrer" style={{display:"inline-flex",marginTop:15,color:"#59d8e7",fontSize:9,textDecoration:"none"}}>Open ATT&CK reference ↗</a></div>)}</div>
-     {!mitre&&<div className="empty">Connect the API to load the technique mapping catalogue.</div>}
-    </>}
+    {page==="ATT&CK Matrix"&&<MitreCoverage/>}
+
+    {page==="Network Map"&&<NetworkTopology/>}
+    {page==="Rule Studio"&&<RuleStudio/>}
+    {page==="Telemetry Intake"&&<TelemetryIntake/>}
 
     {page==="Detection Lab"&&<>
      <Heading kicker="06 / DETECTION ENGINEERING" title="Flow scoring laboratory" copy="Submit a synthetic or authorised flow record to the defensive detection API and inspect the triage explanation."/>

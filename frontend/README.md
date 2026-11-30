@@ -26,9 +26,10 @@ Deploy frontend/ as a Next.js project. Set the deployment root directory to fron
 
 - SOC command centre with telemetry, severity, attack-family and alert trends.
 - Threat hunting with severity and attack-family filters.
-- Incident queue and synthetic case metadata.
+- Incident queue with persistent status, assignment and analyst notes.
 - Synthetic IOC intelligence.
-- MITRE ATT&CK investigative context.
+- MITRE ATT&CK coverage visualisation and investigative context.
+- Network relationship topology, custom detection rule studio and authorised telemetry intake.
 - Detection lab for scoring a synthetic or authorised sample flow.
 
 ## Defensive-use boundary

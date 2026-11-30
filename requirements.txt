@@ -6,3 +6,4 @@ streamlit>=1.36,<2
 fastapi>=0.110,<1
 uvicorn[standard]>=0.29,<1
 networkx>=3.2,<4
+python-dotenv>=1,<2

@@ -18,6 +18,7 @@ from sklearn.model_selection import train_test_split
 
 from sentinel_ai.data import generate_flows
 from sentinel_ai.features import feature_matrix
+from sentinel_ai.rules import apply_custom_rules
 
 
 @lru_cache(maxsize=4)
@@ -105,11 +106,13 @@ def score_events(
     detector: dict,
     threshold: float = 0.58,
     ioc_indicators: set[str] | None = None,
+    custom_rules: list[dict] | None = None,
 ) -> pd.DataFrame:
     """Score network flows and return interpretable triage fields."""
     if not 0.0 <= threshold <= 1.0:
         raise ValueError("threshold must be between zero and one")
     result = apply_detection_rules(events)
+    result = apply_custom_rules(result, custom_rules)
     features = feature_matrix(result)
     classifier = detector["classifier"]
     probabilities = classifier.predict_proba(features)

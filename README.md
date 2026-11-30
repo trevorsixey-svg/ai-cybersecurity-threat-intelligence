@@ -17,7 +17,9 @@ An explainable, defensive security analytics workbench for synthetic network tel
 - Transparent rule-based detections and a configurable composite risk score.
 - IOC correlation against a clearly labelled synthetic threat feed.
 - MITRE ATT&CK technique mapping for defensive investigation context.
-- SOC command centre, threat-hunting filters, incident queue and case-state workflow.
+- SOC command centre, advanced threat-hunting filters, persistent incident lifecycle and analyst notes.
+- Analyst-managed IPv4/IPv6 IOC records, custom declarative detection rules and configurable alert thresholds.
+- Network relationship topology, MITRE ATT&CK alert-coverage summaries and authorised normalised-flow ingestion API.
 - FastAPI endpoints for health checks, flow scoring, IOC lookup and ATT&CK mappings.
 - Downloadable CSV/JSON reports, reproducible seeds and automated tests.
 
@@ -57,6 +59,8 @@ cd ai-cybersecurity-threat-intelligence
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 python -m pip install -r requirements-dev.txt
+Copy-Item .env.example .env
+# For trusted local testing only, set SENTINEL_ALLOW_MUTATIONS=true in .env
 python -m pytest -q
 streamlit run app.py
 ```
@@ -110,7 +114,7 @@ In a second terminal:
     cp .env.example .env.local
     npm run dev
 
-Open http://localhost:3000. Set SENTINEL_API_URL in frontend/.env.local to the FastAPI base URL. The Next.js server proxies requests.
+Open http://localhost:3000. Set SENTINEL_API_URL in frontend/.env.local to the FastAPI base URL. The Next.js server proxies requests. Case management, rule changes, IOC changes and telemetry intake require SENTINEL_ALLOW_MUTATIONS=true in a trusted local backend environment.
 
 ### Production deployment
 

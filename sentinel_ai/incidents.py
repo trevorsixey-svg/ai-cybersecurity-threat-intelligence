@@ -1,6 +1,8 @@
 """Incident grouping and case lifecycle helpers."""
 from __future__ import annotations
 
+import hashlib
+
 import pandas as pd
 
 INCIDENT_COLUMNS = [
@@ -17,13 +19,11 @@ def build_incidents(events: pd.DataFrame) -> pd.DataFrame:
     alerts["timestamp"] = pd.to_datetime(alerts["timestamp"], utc=True)
     groups = alerts.groupby(["src_ip", "predicted_family"], dropna=False)
     rows = []
-    for index, ((source_ip, family), group) in enumerate(
-        groups, start=1
-    ):
+    for (source_ip, family), group in groups:
         highest = group.sort_values("risk_score", ascending=False).iloc[0]
         rows.append(
             {
-                "incident_id": f"INC-SIM-{index:04d}",
+                "incident_id": "INC-" + hashlib.sha1(f"{source_ip}|{family}".encode("utf-8")).hexdigest()[:10].upper(),
                 "source_ip": source_ip,
                 "predicted_family": family,
                 "severity": highest["severity"],
