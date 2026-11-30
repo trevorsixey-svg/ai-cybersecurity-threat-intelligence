@@ -115,3 +115,29 @@ def test_api_detect_endpoint_returns_triage_fields():
     assert 0 <= body["risk_score"] <= 1
     assert body["severity"] in {"Low", "Medium", "High", "Critical"}
     assert "mitre" in body and "disclaimer" in body
+
+
+
+def test_api_dashboard_endpoints_return_synthetic_soc_data():
+    overview_response = client.get("/overview")
+    assert overview_response.status_code == 200
+    overview = overview_response.json()
+    assert overview["synthetic_data"] is True
+    assert overview["summary"]["events"] == 4200
+    assert "severity_distribution" in overview
+    assert "family_distribution" in overview
+
+    events_response = client.get("/events?limit=12&severity=High")
+    assert events_response.status_code == 200
+    events = events_response.json()
+    assert events["total"] >= len(events["items"])
+    assert len(events["items"]) <= 12
+    assert all(item["severity"] == "High" for item in events["items"])
+
+    incidents_response = client.get("/incidents?limit=5")
+    assert incidents_response.status_code == 200
+    assert len(incidents_response.json()["items"]) <= 5
+
+    iocs_response = client.get("/iocs")
+    assert iocs_response.status_code == 200
+    assert iocs_response.json()["total"] > 0
