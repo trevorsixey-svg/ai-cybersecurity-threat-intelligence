@@ -23,7 +23,7 @@ def build_incidents(events: pd.DataFrame) -> pd.DataFrame:
         highest = group.sort_values("risk_score", ascending=False).iloc[0]
         rows.append(
             {
-                "incident_id": "INC-" + hashlib.sha1(f"{source_ip}|{family}".encode("utf-8")).hexdigest()[:10].upper(),
+                "incident_id": "INC-" + hashlib.sha1(f"{source_ip}|{family}".encode()).hexdigest()[:10].upper(),
                 "source_ip": source_ip,
                 "predicted_family": family,
                 "severity": highest["severity"],
