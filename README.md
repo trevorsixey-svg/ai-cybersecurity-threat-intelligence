@@ -1,5 +1,11 @@
 # SENTINEL AI — Cybersecurity Threat Intelligence Platform
 
+<p>
+  <a href="https://github.com/trevorsixey-svg/ai-cybersecurity-threat-intelligence/actions"><img src="https://github.com/trevorsixey-svg/ai-cybersecurity-threat-intelligence/actions/workflows/ci.yml/badge.svg" alt="SENTINEL Python CI"></a>
+  <a href="https://github.com/trevorsixey-svg/ai-cybersecurity-threat-intelligence/actions/workflows/frontend.yml"><img src="https://github.com/trevorsixey-svg/ai-cybersecurity-threat-intelligence/actions/workflows/frontend.yml/badge.svg" alt="SENTINEL Frontend CI"></a>
+  <img src="https://img.shields.io/badge/Frontend-Next.js%20%2B%20React-111827?style=flat-square&logo=nextdotjs" alt="Next.js frontend">
+</p>
+
 An explainable, defensive security analytics workbench for synthetic network telemetry. SENTINEL AI combines supervised intrusion classification, unsupervised anomaly detection, transparent detection rules, synthetic indicator-of-compromise (IOC) correlation, MITRE ATT&CK mapping and an incident-investigation workflow.
 
 > **Research and portfolio demonstrator.** All telemetry and threat-intelligence indicators are synthetic. The application does not inspect live networks, perform active scanning, block traffic or provide operational incident-response instructions. Model scores are triage signals, not proof of compromise.
