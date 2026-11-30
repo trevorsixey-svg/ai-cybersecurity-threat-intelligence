@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+import json
 from functools import lru_cache
 
 import pandas as pd
@@ -12,6 +13,7 @@ from sentinel_ai.data import generate_flows
 from sentinel_ai.detection import score_events, train_detector
 from sentinel_ai.ioc import build_synthetic_ioc_feed
 from sentinel_ai.mitre import MITRE_MAP, enrich_mitre
+from sentinel_ai.pipeline import run_soc_simulation
 
 app = FastAPI(
     title="SENTINEL AI Threat Intelligence API",
@@ -56,6 +58,72 @@ def health() -> dict:
         "timestamp_utc": datetime.now(UTC).isoformat(),
         "data_mode": "synthetic demonstration",
     }
+
+
+
+
+@lru_cache(maxsize=1)
+def soc_context() -> dict:
+    """Build one deterministic synthetic SOC dataset for read-only dashboard endpoints."""
+    return run_soc_simulation(n_events=4200, seed=42, threshold=0.58)
+
+
+def _records(frame: pd.DataFrame) -> list[dict]:
+    """Convert a dataframe to JSON-safe records, including ISO timestamps and null values."""
+    if frame.empty:
+        return []
+    return json.loads(frame.to_json(orient="records", date_format="iso"))
+
+
+@app.get("/overview")
+def overview() -> dict:
+    result = soc_context()
+    events = result["events"].copy()
+    dated = events.set_index(pd.to_datetime(events["timestamp"], utc=True))
+    trend = (
+        dated.resample("D")
+        .agg(events=("event_id", "count"), alerts=("alert", "sum"))
+        .tail(14)
+        .reset_index(names="date")
+    )
+    alerts = events.loc[events["alert"]]
+    severity = alerts.groupby("severity").size().rename("count").reset_index()
+    families = alerts.groupby("predicted_family").size().rename("count").reset_index()
+    recent = alerts.sort_values("risk_score", ascending=False).head(12)
+    return {
+        "summary": result["summary"],
+        "trend": _records(trend),
+        "severity_distribution": _records(severity),
+        "family_distribution": _records(families),
+        "recent_alerts": _records(recent),
+        "synthetic_data": True,
+    }
+
+
+@app.get("/events")
+def events(limit: int = 100, severity: str | None = None, family: str | None = None) -> dict:
+    frame = soc_context()["events"].copy()
+    if severity and severity.lower() != "all":
+        frame = frame.loc[frame["severity"].str.lower() == severity.lower()]
+    if family and family.lower() != "all":
+        frame = frame.loc[frame["predicted_family"].str.lower() == family.lower()]
+    total = len(frame)
+    frame = frame.sort_values("timestamp", ascending=False).head(max(1, min(limit, 500)))
+    return {"total": int(total), "items": _records(frame), "synthetic_data": True}
+
+
+@app.get("/incidents")
+def incidents(limit: int = 100) -> dict:
+    frame = soc_context()["incidents"].copy()
+    total = len(frame)
+    frame = frame.sort_values(["max_risk", "event_count"], ascending=False).head(max(1, min(limit, 500)))
+    return {"total": int(total), "items": _records(frame), "synthetic_data": True}
+
+
+@app.get("/iocs")
+def iocs() -> dict:
+    frame = soc_context()["ioc_feed"].copy()
+    return {"total": int(len(frame)), "items": _records(frame), "synthetic_data": True}
 
 
 @app.get("/mitre")
