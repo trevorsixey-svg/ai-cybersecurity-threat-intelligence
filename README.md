@@ -73,6 +73,8 @@ cd ai-cybersecurity-threat-intelligence
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
+cp .env.example .env
+# For trusted local testing only, set SENTINEL_ALLOW_MUTATIONS=true in .env
 python -m pytest -q
 streamlit run app.py
 ```

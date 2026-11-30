@@ -117,7 +117,7 @@ export default function SentinelWorkspace(){
   if(!rows.length)return;
   const columns=["timestamp","event_id","src_ip","dst_ip","protocol","predicted_family","risk_score","severity","ioc_match","rule_reasons"];
   const quote=(value:unknown)=>'"'+String(value??"").replace(/"/g,'""')+'"';
-  const csv=[columns.map(quote).join(","),...rows.map((row:Data)=>columns.map(key=>quote(row[key])).join(","))].join("\\n");
+  const csv=[columns.map(quote).join(","),...rows.map((row:Data)=>columns.map(key=>quote(row[key])).join(","))].join("\n");
   const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
   const anchor=document.createElement("a");anchor.href=url;anchor.download="sentinel_threat_hunt_events.csv";anchor.click();URL.revokeObjectURL(url);
  }
