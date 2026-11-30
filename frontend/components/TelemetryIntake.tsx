@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Database, UploadCloud } from "lucide-react";
 import { apiRequest } from "@/lib/api";
 
@@ -31,6 +31,7 @@ const sample = {
 export default function TelemetryIntake() {
   const [payload, setPayload] = useState(JSON.stringify(sample, null, 2));
   const [result, setResult] = useState<Data | null>(null);
+  const [mutationsEnabled, setMutationsEnabled] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -50,12 +51,13 @@ export default function TelemetryIntake() {
   return <div>
     <div className="head"><div><div className="kicker">09 / AUTHORISED DATA INTAKE</div><div className="title">Telemetry integration gateway</div><div className="copy">Submit batches of normalised flow records from a system you are authorised to connect. SENTINEL scores and retains the returned events for investigation.</div></div><span className="panel-tag">JSON API · MAX 500</span></div>
     <div className="notice" style={{ marginBottom: 12 }}>This endpoint is disabled by default. It is an ingestion interface, not a packet sensor or active network scanner. Only submit telemetry you are authorised to process.</div>
+    {!mutationsEnabled && <div className="notice" style={{ marginBottom: 11 }}>Telemetry intake is disabled on this deployment. Enable SENTINEL_ALLOW_MUTATIONS only in a trusted local workspace.</div>}
     {error && <div className="notice error" style={{ marginBottom: 11 }}>{error}</div>}
     <div className="grid2">
       <section className="panel">
         <div className="panel-head"><div><div className="panel-title">Normalised flow batch</div><div className="panel-sub">JSON object with events array, or a raw JSON array</div></div><Database size={16} color="#49d7e8"/></div>
         <textarea className="field" rows={18} value={payload} onChange={(event) => setPayload(event.target.value)} style={{ fontFamily: "monospace", fontSize: 9, lineHeight: 1.55 }}/>
-        <button className="button" style={{ marginTop: 12 }} onClick={ingest} disabled={busy}><UploadCloud size={12}/>{busy ? "Scoring and storing..." : "Validate, score and ingest"}</button>
+        <button className="button" style={{ marginTop: 12 }} onClick={ingest} disabled={busy || !mutationsEnabled}><UploadCloud size={12}/>{busy ? "Scoring and storing..." : "Validate, score and ingest"}</button>
       </section>
       <section className="panel">
         <div className="panel-head"><div><div className="panel-title">Ingestion result</div><div className="panel-sub">Scored events and alert triage output</div></div></div>

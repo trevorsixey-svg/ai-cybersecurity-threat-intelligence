@@ -10,6 +10,7 @@ const pct = (value?: number) => typeof value === "number" ? (value * 100).toFixe
 
 export default function IncidentManager() {
   const [items, setItems] = useState<Data[]>([]);
+  const [mutationsEnabled, setMutationsEnabled] = useState(false);
   const [selected, setSelected] = useState("");
   const [detail, setDetail] = useState<Data | null>(null);
   const [status, setStatus] = useState("New");
@@ -24,7 +25,8 @@ export default function IncidentManager() {
   const loadItems = useCallback(async () => {
     try {
       const query = filter === "All" ? "" : "?status=" + encodeURIComponent(filter);
-      const result = await apiRequest<Data>("incidents?limit=200" + query);
+      const [result, health] = await Promise.all([apiRequest<Data>("incidents?limit=200" + query), apiRequest<Data>("health")]);
+      setMutationsEnabled(Boolean(health.mutations_enabled));
       setItems(result.items || []);
       if (!selected && result.items?.length) setSelected(result.items[0].incident_id);
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to load incident cases."); }
@@ -74,6 +76,7 @@ export default function IncidentManager() {
 
   return <div>
     <div className="head"><div><div className="kicker">03 / INCIDENT INVESTIGATION</div><div className="title">Incident case management</div><div className="copy">Assign ownership, manage case lifecycle and retain analyst notes against stable incident identifiers.</div></div><button className="ghost" onClick={() => void loadItems()}><RefreshCw size={12}/>Refresh queue</button></div>
+    {!mutationsEnabled && <div className="notice" style={{ marginBottom: 11 }}>Case updates and analyst notes are read-only here. Enable SENTINEL_ALLOW_MUTATIONS only in a trusted local workspace.</div>}
     {error && <div className="notice error" style={{ marginBottom: 11 }}>{error}</div>}
     {notice && <div className="notice" style={{ marginBottom: 11 }}>{notice}</div>}
     <div className="grid2">
@@ -96,11 +99,11 @@ export default function IncidentManager() {
             <div><label className="label">ASSIGNED ANALYST</label><input className="field" value={owner} onChange={(event) => setOwner(event.target.value)} placeholder="Unassigned"/></div>
           </div>
           <div className="notice" style={{ marginTop: 10 }}>Source: {detail.incident.source_ip} · {detail.incident.event_count} related events · maximum risk {pct(detail.incident.max_risk)}</div>
-          <button className="button" style={{ marginTop: 12 }} onClick={saveCase} disabled={busy}><Save size={12}/>Save case changes</button>
+          <button className="button" style={{ marginTop: 12 }} onClick={saveCase} disabled={busy || !mutationsEnabled}><Save size={12}/>Save case changes</button>
           <div className="panel-head" style={{ marginTop: 18 }}><div><div className="panel-title">Analyst notes</div><div className="panel-sub">Persistent chronological investigation log</div></div><span className="panel-tag">{detail.notes.length} NOTES</span></div>
           <label className="label">AUTHOR LABEL</label><input className="field" value={author} onChange={(event) => setAuthor(event.target.value)}/>
           <label className="label" style={{ marginTop: 9 }}>ADD INVESTIGATION NOTE</label><textarea className="field" rows={3} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Record evidence reviewed, hypotheses and next steps..."/>
-          <button className="ghost" style={{ marginTop: 9 }} onClick={addNote} disabled={busy || note.trim().length < 3}><Send size={12}/>Add note</button>
+          <button className="ghost" style={{ marginTop: 9 }} onClick={addNote} disabled={busy || !mutationsEnabled || note.trim().length < 3}><Send size={12}/>Add note</button>
           <div style={{ marginTop: 12, maxHeight: 220, overflowY: "auto" }}>{detail.notes.map((item: Data) => <div key={item.note_id} className="signal-row"><div className="signal-icon"><ClipboardList size={13}/></div><div><div className="signal-title">{item.author} <span style={{ color: "#6f899d", fontWeight: 400 }}>{new Date(item.created_at).toLocaleString()}</span></div><div className="signal-copy">{item.body}</div></div></div>)}</div>
         </> : <div className="empty">Select an incident to inspect its case details and analyst history.</div>}
       </section>
