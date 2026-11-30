@@ -1,8 +1,8 @@
 """FastAPI interface for defensive network-flow scoring."""
 from __future__ import annotations
 
-from datetime import UTC, datetime
 import json
+from datetime import UTC, datetime
 from functools import lru_cache
 
 import pandas as pd
