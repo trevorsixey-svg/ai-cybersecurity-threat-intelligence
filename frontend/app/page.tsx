@@ -124,7 +124,8 @@ export default function SentinelWorkspace(){
   const columns=["timestamp","event_id","src_ip","dst_ip","protocol","predicted_family","risk_score","severity","attack_probability","anomaly_score","family_confidence","rule_count","ioc_match","ioc_indicator","rule_reasons","technique_id","technique","tactic","threshold_used"];
   const quote=(value:unknown)=>{
    const text=String(value??"");
-   const safe=/^[\\s]*[=+\\-@\\t\\r]/.test(text)?"'"+text:text;
+    const first=text.trimStart().charAt(0);
+    const safe=["=","+","-","@"].includes(first)?"'"+text:text;
    return '"'+safe.replace(/"/g,'""')+'"';
   };
   const csv=[columns.map(quote).join(","),...rows.map((row:Data)=>columns.map(key=>quote(row[key])).join(","))].join("\n");
