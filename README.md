@@ -17,7 +17,7 @@ An explainable, defensive security analytics workbench for synthetic network tel
 - Transparent rule-based detections and a configurable composite risk score.
 - IOC correlation against a clearly labelled synthetic threat feed.
 - MITRE ATT&CK technique mapping for defensive investigation context.
-- SOC command centre, advanced threat-hunting filters, persistent incident lifecycle and analyst notes.
+- SOC command centre, source-IP/severity/family/protocol/risk/IOC threat-hunting filters, event-level evidence drill-down, persistent incident lifecycle and analyst notes.
 - Analyst-managed IPv4/IPv6 IOC records, custom declarative detection rules and configurable alert thresholds.
 - Network relationship topology, MITRE ATT&CK alert-coverage summaries and authorised normalised-flow ingestion API.
 - FastAPI endpoints for health checks, flow scoring, IOC lookup and ATT&CK mappings.

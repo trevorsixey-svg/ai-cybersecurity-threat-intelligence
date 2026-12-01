@@ -14,3 +14,20 @@
 @media(max-width:1100px){.sidebar{width:220px}.main{width:calc(100% - 220px);margin-left:220px;padding:0 20px 28px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:800px){.sidebar{transform:translateX(-100%);transition:transform .2s;width:250px}.sidebar.open{transform:translateX(0)}.main{width:100%;margin-left:0;padding:0 15px 24px}.mobile-menu{display:inline-flex}.topbar{height:60px;margin-bottom:17px}.grid2,.grid3{grid-template-columns:1fr}.hero{padding:21px 18px}}
 @media(max-width:520px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.metric{padding:11px}.metric-value{font-size:21px}.formgrid{grid-template-columns:1fr}.connection{font-size:7px;padding:6px 8px}.foot{flex-direction:column}}
+
+
+/* SENTINEL investigation workspace enhancements */
+.command-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+.event-row-selected td{background:rgba(72,213,229,.08)!important}
+.event-investigation{border-color:rgba(72,213,229,.2);background:linear-gradient(145deg,rgba(13,34,50,.98),rgba(9,23,38,.98))}
+.event-evidence-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.event-evidence-card{padding:12px;border:1px solid rgba(120,166,194,.12);border-radius:11px;background:rgba(255,255,255,.025);min-width:0}
+.event-evidence-label{color:#6e8da2;font-size:8px;font-weight:850;letter-spacing:.13em}
+.event-evidence-value{color:#e6f8fb;font-size:21px;font-weight:800;letter-spacing:-.04em;margin-top:8px}
+.event-evidence-note{color:#8099ab;font-size:9px;line-height:1.55;margin-top:5px;overflow-wrap:anywhere}
+.event-detail-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:11px}
+.event-detail-grid>div{padding:12px;border:1px solid rgba(120,166,194,.1);border-radius:11px;background:rgba(255,255,255,.018);min-width:0}
+.event-detail-value{color:#d9eaf0;font-size:10px;font-weight:700;line-height:1.6;margin-top:7px;overflow-wrap:anywhere}
+.event-evidence-disclaimer{margin-top:11px;padding:10px 12px;border-left:2px solid rgba(243,180,93,.55);background:rgba(243,180,93,.045);color:#b8a987;font-size:9px;line-height:1.6}
+@media(max-width:1100px){.command-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.event-evidence-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.event-detail-grid{grid-template-columns:1fr}}
+@media(max-width:520px){.command-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.event-evidence-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.event-evidence-card{padding:9px}.event-evidence-value{font-size:18px}}

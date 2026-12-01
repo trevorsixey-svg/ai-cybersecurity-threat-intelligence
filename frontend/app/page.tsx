@@ -59,8 +59,10 @@ export default function SentinelWorkspace(){
  const [severity,setSeverity]=useState("All");
  const [family,setFamily]=useState("All");
  const [protocol,setProtocol]=useState("All");
+ const [sourceIp,setSourceIp]=useState("");
  const [minRisk,setMinRisk]=useState(0);
  const [iocOnly,setIocOnly]=useState(false);
+ const [selectedEventId,setSelectedEventId]=useState("");
  const [detection,setDetection]=useState<Data|null>(null);
  const [flow,setFlow]=useState({src_ip:"198.51.100.20",dst_ip:"203.0.113.10",src_port:51515,dst_port:22,protocol:"TCP",service:"SSH",duration_ms:150,bytes_out:1800,bytes_in:120,packets_out:18,packets_in:2,failed_logins:8,unique_dst_ports_5m:1,dst_reputation:.92,periodicity_score:.1,is_tls:0});
  const [busy,setBusy]=useState(false);
@@ -89,11 +91,12 @@ export default function SentinelWorkspace(){
   if(severity!=="All")query.set("severity",severity);
   if(family!=="All")query.set("family",family);
   if(protocol!=="All")query.set("protocol",protocol);
+  if(sourceIp.trim())query.set("source_ip",sourceIp.trim());
   query.set("min_risk",String(minRisk));
   if(iocOnly)query.set("ioc_only","true");
   try{setEvents(await apiRequest<Data>("events?"+query.toString()));}
   catch(e){setError(e instanceof Error?e.message:"Unable to load events.");}
- },[severity,family,protocol,minRisk,iocOnly]);
+ },[severity,family,protocol,sourceIp,minRisk,iocOnly]);
  useEffect(()=>{void loadOverview();},[loadOverview]);
  useEffect(()=>{if(mode==="connected"&&page==="Threat Hunting")void loadEvents();},[mode,page,loadEvents]);
 
@@ -112,11 +115,19 @@ export default function SentinelWorkspace(){
  const summary=overview?.summary;
  const apiLabel=mode==="connected"?"API CONNECTED":mode==="checking"?"CHECKING SERVICE":"DEMO PREVIEW";
  const families=useMemo(()=>Object.keys(mitre?.mappings||{}),[mitre]);
+ const selectedEvent=useMemo(()=>(
+  (events.items||[]).find((row:Data)=>row.event_id===selectedEventId)||(events.items||[])[0]||null
+ ),[events,selectedEventId]);
  function exportEvents(){
   const rows=events.items||[];
   if(!rows.length)return;
-  const columns=["timestamp","event_id","src_ip","dst_ip","protocol","predicted_family","risk_score","severity","ioc_match","rule_reasons"];
-  const quote=(value:unknown)=>'"'+String(value??"").replace(/"/g,'""')+'"';
+  const columns=["timestamp","event_id","src_ip","dst_ip","protocol","predicted_family","risk_score","severity","attack_probability","anomaly_score","family_confidence","rule_count","ioc_match","ioc_indicator","rule_reasons","technique_id","technique","tactic","threshold_used"];
+  const quote=(value:unknown)=>{
+   const text=String(value??"");
+    const first=text.trimStart().charAt(0);
+    const safe=["=","+","-","@"].includes(first)?"'"+text:text;
+   return '"'+safe.replace(/"/g,'""')+'"';
+  };
   const csv=[columns.map(quote).join(","),...rows.map((row:Data)=>columns.map(key=>quote(row[key])).join(","))].join("\n");
   const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
   const anchor=document.createElement("a");anchor.href=url;anchor.download="sentinel_threat_hunt_events.csv";anchor.click();URL.revokeObjectURL(url);
@@ -139,11 +150,13 @@ export default function SentinelWorkspace(){
 
     {page==="Command Centre"&&<>
      <Heading kicker="01 / SECURITY OPERATIONS" title="SOC command centre" copy="Synthetic telemetry overview, alert posture and investigation priorities." action={<span className="panel-tag">{mode==="connected"?"API TELEMETRY":"PREVIEW MODE"}</span>}/>
-     <div className="metrics">
+     <div className="metrics command-metrics">
       <Metric label="Network events" value={summary?Number(summary.events).toLocaleString():"—"} note="Generated flow records" icon={Activity}/>
       <Metric label="Detection alerts" value={summary?Number(summary.alerts).toLocaleString():"—"} note="Composite triage threshold" icon={Bell} tone="#f3b45d"/>
       <Metric label="Critical alerts" value={summary?Number(summary.critical_alerts).toLocaleString():"—"} note="Highest severity class" icon={AlertOctagon} tone="#ff7782"/>
       <Metric label="IOC correlations" value={summary?Number(summary.ioc_matches).toLocaleString():"—"} note="Synthetic indicator matches" icon={ShieldAlert} tone="#8b9df5"/>
+      <Metric label="Incident cases" value={summary?Number(summary.incident_count).toLocaleString():"—"} note="Grouped investigation records" icon={ClipboardList} tone="#f3b45d"/>
+      <Metric label="Authorised ingested" value={summary?Number(summary.authorised_ingested_events).toLocaleString():"—"} note="Records submitted through intake" icon={Database}/>
      </div>
      <div className="grid2" style={{marginTop:12}}>
       <Panel title="Telemetry activity" sub="Daily network-flow volume and alert count · recent 14-day simulation" tag="TREND">
@@ -164,13 +177,28 @@ export default function SentinelWorkspace(){
       </Panel>
      </div>
      <Heading kicker="PRIORITY QUEUE" title="Highest-risk recent alerts" copy="Open threat hunting to filter the full synthetic telemetry set." action={<button className="ghost" onClick={()=>setPage("Threat Hunting")}>Open threat hunting <ChevronRight size={12}/></button>}/>
-     <div className="panel"><div className="table-wrap"><table className="table"><thead><tr><th>EVENT</th><th>SOURCE</th><th>DESTINATION</th><th>FAMILY</th><th>RISK</th><th>SEVERITY</th></tr></thead><tbody>{(overview?.recent_alerts||[]).slice(0,8).map((row:Data)=><tr key={row.event_id}><td>{row.event_id}</td><td>{row.src_ip}</td><td>{row.dst_ip}</td><td>{row.predicted_family}</td><td>{pct(row.risk_score)}</td><td><Severity value={row.severity}/></td></tr>)}</tbody></table></div>{!overview&&<div className="empty">Connect the API to load the command-centre telemetry.</div>}</div>
+     <div className="panel"><div className="table-wrap"><table className="table"><thead><tr><th>EVENT</th><th>SOURCE</th><th>DESTINATION</th><th>FAMILY</th><th>RISK</th><th>SEVERITY</th></tr></thead><tbody>{(overview?.recent_alerts||[]).slice(0,8).map((row:Data)=><tr key={row.event_id} onClick={()=>{setSelectedEventId(row.event_id);setPage("Threat Hunting");}} style={{cursor:"pointer"}}><td>{row.event_id}</td><td>{row.src_ip}</td><td>{row.dst_ip}</td><td>{row.predicted_family}</td><td>{pct(row.risk_score)}</td><td><Severity value={row.severity}/></td></tr>)}</tbody></table></div>{!overview&&<div className="empty">Connect the API to load the command-centre telemetry.</div>}</div>
     </>}
 
     {page==="Threat Hunting"&&<>
      <Heading kicker="02 / HUNT & TRIAGE" title="Threat hunting workspace" copy="Filter scored network-flow events by severity, protocol, risk, IOC match and predicted attack family." action={<div style={{display:"flex",gap:7}}><button className="ghost" onClick={exportEvents}>Export CSV</button><button className="ghost" onClick={loadEvents}><RefreshCw size={12}/>Refresh</button></div>}/>
-     <div className="panel" style={{marginBottom:12}}><div className="formgrid"><div><label className="label">SEVERITY</label><select className="field" value={severity} onChange={e=>setSeverity(e.target.value)}><option>All</option><option>Critical</option><option>High</option><option>Medium</option><option>Low</option></select></div><div><label className="label">ATTACK FAMILY</label><select className="field" value={family} onChange={e=>setFamily(e.target.value)}><option>All</option>{families.map(name=><option key={name}>{name}</option>)}</select></div><div><label className="label">PROTOCOL</label><select className="field" value={protocol} onChange={e=>setProtocol(e.target.value)}><option>All</option><option>TCP</option><option>UDP</option><option>ICMP</option></select></div><div><label className="label">MINIMUM RISK · {(minRisk*100).toFixed(0)}%</label><input className="field" type="range" min="0" max="1" step=".05" value={minRisk} onChange={e=>setMinRisk(Number(e.target.value))}/></div></div><label style={{display:"flex",alignItems:"center",gap:8,marginTop:10,color:"#8da5b7",fontSize:9}}><input type="checkbox" checked={iocOnly} onChange={e=>setIocOnly(e.target.checked)}/> IOC matches only</label></div>
-     <div className="panel"><div className="panel-head"><div><div className="panel-title">Scored network events</div><div className="panel-sub">Showing {events.items?.length||0} of {events.total||0} matching events</div></div><span className="panel-tag">FILTERED TELEMETRY</span></div><div className="table-wrap"><table className="table"><thead><tr><th>TIMESTAMP</th><th>EVENT ID</th><th>SOURCE</th><th>DESTINATION</th><th>PROTOCOL</th><th>FAMILY</th><th>RISK</th><th>SEVERITY</th><th>IOC</th></tr></thead><tbody>{(events.items||[]).map((row:Data)=><tr key={row.event_id}><td>{row.timestamp?new Date(row.timestamp).toLocaleString():"—"}</td><td>{row.event_id}</td><td>{row.src_ip}</td><td>{row.dst_ip}</td><td>{row.protocol}</td><td>{row.predicted_family}</td><td>{pct(row.risk_score)}</td><td><Severity value={row.severity}/></td><td>{row.ioc_match?<span className="pill critical">MATCH</span>:"—"}</td></tr>)}</tbody></table></div>{!events.items?.length&&<div className="empty">No events match the selected filters, or the API is not connected.</div>}</div>
+     <div className="panel" style={{marginBottom:12}}><div className="formgrid"><div><label className="label">SOURCE IP CONTAINS</label><input className="field" value={sourceIp} onChange={e=>setSourceIp(e.target.value)} placeholder="e.g. 198.51.100."/></div><div><label className="label">SEVERITY</label><select className="field" value={severity} onChange={e=>setSeverity(e.target.value)}><option>All</option><option>Critical</option><option>High</option><option>Medium</option><option>Low</option></select></div><div><label className="label">ATTACK FAMILY</label><select className="field" value={family} onChange={e=>setFamily(e.target.value)}><option>All</option>{families.map(name=><option key={name}>{name}</option>)}</select></div><div><label className="label">PROTOCOL</label><select className="field" value={protocol} onChange={e=>setProtocol(e.target.value)}><option>All</option><option>TCP</option><option>UDP</option><option>ICMP</option></select></div><div><label className="label">MINIMUM RISK · {(minRisk*100).toFixed(0)}%</label><input className="field" type="range" min="0" max="1" step=".05" value={minRisk} onChange={e=>setMinRisk(Number(e.target.value))}/></div></div><label style={{display:"flex",alignItems:"center",gap:8,marginTop:10,color:"#8da5b7",fontSize:9}}><input type="checkbox" checked={iocOnly} onChange={e=>setIocOnly(e.target.checked)}/> IOC matches only</label></div>
+     <div className="panel"><div className="panel-head"><div><div className="panel-title">Scored network events</div><div className="panel-sub">Showing {events.items?.length||0} of {events.total||0} matching events</div></div><span className="panel-tag">FILTERED TELEMETRY</span></div><div className="table-wrap"><table className="table"><thead><tr><th>TIMESTAMP</th><th>EVENT ID</th><th>SOURCE</th><th>DESTINATION</th><th>PROTOCOL</th><th>FAMILY</th><th>RISK</th><th>SEVERITY</th><th>IOC</th></tr></thead><tbody>{(events.items||[]).map((row:Data)=><tr key={row.event_id} onClick={()=>setSelectedEventId(row.event_id)} className={selectedEvent?.event_id===row.event_id?"event-row-selected":""} style={{cursor:"pointer"}}><td>{row.timestamp?new Date(row.timestamp).toLocaleString():"—"}</td><td>{row.event_id}</td><td>{row.src_ip}</td><td>{row.dst_ip}</td><td>{row.protocol}</td><td>{row.predicted_family}</td><td>{pct(row.risk_score)}</td><td><Severity value={row.severity}/></td><td>{row.ioc_match?<span className="pill critical">MATCH</span>:"—"}</td></tr>)}</tbody></table></div>{!events.items?.length&&<div className="empty">No events match the selected filters, or the API is not connected.</div>}</div>
+     {selectedEvent&&<section className="panel event-investigation" style={{marginTop:12}}>
+      <div className="panel-head"><div><div className="panel-title">Selected event evidence</div><div className="panel-sub">{selectedEvent.event_id} · {selectedEvent.timestamp?new Date(selectedEvent.timestamp).toLocaleString():"Timestamp unavailable"}</div></div><Severity value={selectedEvent.severity}/></div>
+      <div className="event-evidence-grid">
+       <div className="event-evidence-card"><div className="event-evidence-label">COMPOSITE RISK</div><div className="event-evidence-value">{pct(selectedEvent.risk_score)}</div><div className="event-evidence-note">Threshold {pct(selectedEvent.threshold_used)}</div></div>
+       <div className="event-evidence-card"><div className="event-evidence-label">ATTACK PROBABILITY</div><div className="event-evidence-value">{pct(selectedEvent.attack_probability)}</div><div className="event-evidence-note">{selectedEvent.predicted_family} · confidence {pct(selectedEvent.family_confidence)}</div></div>
+       <div className="event-evidence-card"><div className="event-evidence-label">ANOMALY SCORE</div><div className="event-evidence-value">{pct(selectedEvent.anomaly_score)}</div><div className="event-evidence-note">Isolation Forest signal</div></div>
+       <div className="event-evidence-card"><div className="event-evidence-label">RULE EVIDENCE</div><div className="event-evidence-value">{selectedEvent.rule_count??0} hits</div><div className="event-evidence-note">{selectedEvent.ioc_match?"IOC correlated":"No IOC match"}</div></div>
+      </div>
+      <div className="event-detail-grid">
+       <div><div className="event-evidence-label">NETWORK FLOW</div><div className="event-detail-value">{selectedEvent.src_ip}:{selectedEvent.src_port} → {selectedEvent.dst_ip}:{selectedEvent.dst_port}</div><div className="event-evidence-note">{selectedEvent.protocol} · {selectedEvent.service} · {Number(selectedEvent.bytes_out||0).toLocaleString()} bytes out / {Number(selectedEvent.bytes_in||0).toLocaleString()} bytes in</div></div>
+       <div><div className="event-evidence-label">DETERMINISTIC RULE REASONS</div><div className="event-detail-value">{selectedEvent.rule_reasons||"No deterministic rule was triggered."}</div><div className="event-evidence-note">{selectedEvent.ioc_indicator?"Matched indicator: "+selectedEvent.ioc_indicator:"No matched IOC address recorded"}</div></div>
+       <div><div className="event-evidence-label">MITRE ATT&CK CONTEXT</div><div className="event-detail-value">{selectedEvent.technique_id||"Unmapped"} · {selectedEvent.technique||"No technique mapping"}</div><div className="event-evidence-note">{selectedEvent.tactic||"Tactic not available"} · Investigative context only</div></div>
+      </div>
+      <div className="event-evidence-disclaimer">Model, anomaly and rule signals are separate triage inputs. They are not proof of compromise or an attribution finding.</div>
+     </section>}
     </>}
 
     {page==="Incident Queue"&&<IncidentManager/>}
