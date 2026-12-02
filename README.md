@@ -1,5 +1,7 @@
 # SENTINEL AI — Cybersecurity Threat Intelligence Platform
 
+
+> **Public access verified:** The live Streamlit application was opened successfully in an unauthenticated browser session on 2 December 2026.
 <p>
   <a href="https://github.com/trevorsixey-svg/ai-cybersecurity-threat-intelligence/actions"><img src="https://github.com/trevorsixey-svg/ai-cybersecurity-threat-intelligence/actions/workflows/ci.yml/badge.svg" alt="SENTINEL Python CI"></a>
   <a href="https://github.com/trevorsixey-svg/ai-cybersecurity-threat-intelligence/actions/workflows/frontend.yml"><img src="https://github.com/trevorsixey-svg/ai-cybersecurity-threat-intelligence/actions/workflows/frontend.yml/badge.svg" alt="SENTINEL Frontend CI"></a>
@@ -7,7 +9,7 @@
 </p>
 
 <p>
-  <a href="https://share.streamlit.io/deploy?repository=trevorsixey-svg%2Fai-cybersecurity-threat-intelligence&branch=main&mainModule=app.py"><img src="https://img.shields.io/badge/Deploy%20to-Streamlit%20Cloud-FF4B4B?style=flat-square&logo=streamlit&logoColor=white" alt="Deploy SENTINEL AI to Streamlit Community Cloud"></a>
+  <a href="https://ai-cybersecurity-threat-intelligence-i6okpmivokind23ewlfcey.streamlit.app/"><img src="https://img.shields.io/badge/Live%20App-Public%20Verified-16877F?style=flat-square&logo=streamlit&logoColor=white" alt="SENTINEL AI public Streamlit application"></a>
 </p>
 
 An explainable, defensive security analytics workbench for synthetic network telemetry. SENTINEL AI combines supervised intrusion classification, unsupervised anomaly detection, transparent detection rules, synthetic indicator-of-compromise (IOC) correlation, MITRE ATT&CK mapping and an incident-investigation workflow.
