@@ -6,6 +6,10 @@
   <img src="https://img.shields.io/badge/Frontend-Next.js%20%2B%20React-111827?style=flat-square&logo=nextdotjs" alt="Next.js frontend">
 </p>
 
+<p>
+  <a href="https://share.streamlit.io/deploy?repository=trevorsixey-svg%2Fai-cybersecurity-threat-intelligence&branch=main&mainModule=app.py"><img src="https://img.shields.io/badge/Deploy%20to-Streamlit%20Cloud-FF4B4B?style=flat-square&logo=streamlit&logoColor=white" alt="Deploy SENTINEL AI to Streamlit Community Cloud"></a>
+</p>
+
 An explainable, defensive security analytics workbench for synthetic network telemetry. SENTINEL AI combines supervised intrusion classification, unsupervised anomaly detection, transparent detection rules, synthetic indicator-of-compromise (IOC) correlation, MITRE ATT&CK mapping and an incident-investigation workflow.
 
 > **Research and portfolio demonstrator.** All telemetry and threat-intelligence indicators are synthetic. The application does not inspect live networks, perform active scanning, block traffic or provide operational incident-response instructions. Model scores are triage signals, not proof of compromise.
@@ -157,3 +161,8 @@ See [architecture](docs/architecture.md), [detection methodology](docs/methodolo
 ## Licence
 
 MIT. See [LICENSE](LICENSE).
+
+
+## Streamlit Community Cloud deployment
+
+This repository includes a root-level `app.py` entry point and `requirements.txt`. Use the Deploy to Streamlit Cloud link above, select the `main` branch and `app.py` as the app entry point. The deployment uses synthetic demonstration data. Review the privacy and responsible-use notes before sharing the public URL.
