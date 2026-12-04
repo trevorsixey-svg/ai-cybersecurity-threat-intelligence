@@ -1,0 +1,41 @@
+name: Bug report
+description: Report a reproducible defect in the defensive cybersecurity research workbench project.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "Do not include credentials, real victim data, malware samples, live secrets, or instructions to target third-party systems. Use synthetic telemetry."
+  - type: textarea
+    id: summary
+    attributes:
+      label: Observed behaviour
+      description: Describe what failed and where it occurred.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduction steps
+      description: Provide the smallest reproducible example.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Sanitised logs or evidence
+      description: Remove secrets, private data and identifiers before posting.
+    validations:
+      required: false
+  - type: input
+    id: environment
+    attributes:
+      label: Version and environment
+    validations:
+      required: false
