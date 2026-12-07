@@ -148,6 +148,18 @@ curl -X POST http://127.0.0.1:8000/detect \
   -d '{"src_ip":"198.51.100.20","dst_ip":"203.0.113.10","src_port":51515,"dst_port":22,"protocol":"TCP","duration_ms":150,"bytes_out":1800,"bytes_in":120,"packets_out":18,"packets_in":2,"failed_logins":8,"dst_reputation":0.92,"periodicity_score":0.1,"is_tls":false}'
 ```
 
+## Engineering checks
+
+Run the backend quality checks locally:
+
+```bash
+python -m pytest --cov=sentinel_ai --cov-report=term-missing -q
+ruff check .
+python -m pip check
+```
+
+GitHub Actions runs the Python checks on Python 3.11, 3.12 and 3.13, with separate CodeQL analysis for Python, JavaScript/TypeScript and workflow code. Backend coverage is measured against the `sentinel_ai/` package; the root `app.py` file is the Streamlit presentation entry point and is intentionally outside the Python backend coverage denominator. Resource warnings are treated as test failures to catch unclosed resources.
+
 ## Responsible-use boundaries
 
 - Synthetic records use documentation-only IP ranges (RFC 5737).

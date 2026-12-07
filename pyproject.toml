@@ -9,6 +9,9 @@ license = { file = "LICENSE" }
 pythonpath = ["."]
 testpaths = ["tests"]
 addopts = "-ra"
+filterwarnings = [
+  "error::ResourceWarning",
+]
 
 [tool.ruff]
 line-length = 100
@@ -20,7 +23,8 @@ ignore = ["E501"]
 
 [tool.coverage.run]
 branch = true
-source = ["."]
+# Measure the backend package; app.py is the Streamlit presentation entrypoint.
+source = ["sentinel_ai"]
 omit = ["tests/*", "*/tests/*", ".venv/*", "*/site-packages/*"]
 
 [tool.coverage.report]
